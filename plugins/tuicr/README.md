@@ -1,18 +1,17 @@
 # tuicr
 
-Drive [tuicr](https://github.com/agavra/tuicr) - the terminal code-review TUI - from a Copilot session, on
-Windows + PowerShell + psmux.
+Drive [tuicr](https://github.com/agavra/tuicr), the terminal code-review TUI, from a coding agent.
+The [skill](skills/tuicr/SKILL.md) includes Windows psmux launch recipes for Bash and PowerShell.
 
 ## What it does
 
 The human reviews the diff in the tuicr TUI; the agent works through the `tuicr review` CLI:
 
-- **Attach** to the live review session (`tuicr review list`, selecting the `active` one).
-- **Read** the user's comments (`tuicr review comments`) and act on them by type - `issue`, `suggestion`,
-  `note`, `praise`.
-- **Add** agent-authored findings (`tuicr review add --username ...`) only in an agent-review workflow.
-- **Launch** an interactive pane by splitting the agent's *own* psmux pane (`$env:TMUX_PANE`), so the review
-  lands next to the session that started it - never in whatever window the user happens to be viewing.
+- **Open** each requested code or prose review in a sibling pane beside the agent in the same window.
+  Ask before creating another window or rearranging existing panes.
+- **Attach** through `tuicr review list`, matching the target and retaining its session JSON path.
+- **Read** feedback with `tuicr review comments`; watch only when asked.
+- **Add** agent-authored findings with `tuicr review add --username ...` only when requested.
 
 ## What it doesn't do
 
