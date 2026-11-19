@@ -54,12 +54,12 @@ theirs.
 
 Stop if the repo is a mirror. Detect it with `git config --get remote.<remote>.mirror` or a
 fetch refspec of `+refs/*:refs/*`. A mirror clone's `git fetch --prune`, which this skill
-runs, deletes `refs/prune/graveyard` and its reflog, so recovery vanishes the moment
+runs, can delete `refs/agent/*` and their reflogs, so recovery vanishes the moment
 deletion finishes.
 
-Confirm `git reflog write` exists before asking for approval, since recovery depends on it:
-
-    git reflog write
+Before asking for approval, read and follow [Agent recovery journals](references/recovery-journals.md).
+Initialize the shared empty-root anchor, configure the 90-day journal retention, and verify
+`refs/agent/prune` and its reflog. Stop if setup or its checks fail.
 
 Resolve the target with `git symbolic-ref refs/remotes/<canonical>/HEAD`. It returns a full
 ref such as `refs/remotes/origin/main`. Keep the full ref for commands. Ask the user when
@@ -204,22 +204,22 @@ Number the deletable refs and ask for the numbers to delete. Accept a comma-sepa
 list, or `all` once the user has seen the numbered list. Reprint and ask again if the
 inventory changed after they read it, and give the retention warning from Recovery before
 asking. For a worktree-backed row, say separately that approval destroys the directory: the
-graveyard recovers the branch tip and nothing on disk, so uncommitted files, ignored files
+recovery journal retains the branch tip and nothing on disk, so uncommitted files, ignored files
 such as local `.env`, and any untracked work are gone for good.
 
 Approval covers one ref at one SHA. Delete only the operation its scope names: approving
 `refs/remotes/origin/topic` authorizes the remote deletion alone and never touches local
 `topic`, which may hold different commits.
 
-Initialize the graveyard once before the loop:
+For each approved ref, follow [Agent recovery journals](references/recovery-journals.md) to record
+its approved full SHA in `refs/agent/prune`. Use the validated empty-root commit as `$anchor`.
+Include the fully-qualified original ref and any user hint in the message:
 
-    git update-ref --create-reflog -m "prune: init" refs/prune/graveyard <target-sha>
+    (unset GIT_COMMITTER_DATE; git reflog write refs/agent/prune "$anchor" "$approvedSha" "prune: $ref")
 
-For each approved ref, append a recovery entry without moving the ref, and abort that ref if
-the append fails. `git reflog write` does not require `old-oid` to match anything, so the
-graveyard is a journal of deleted tips rather than a history of real transitions:
-
-    git reflog write refs/prune/graveyard <target-sha> $approvedSha "prune: $ref"
+Abort that row if recording fails. Verify the full SHA and normalized message in
+`git reflog show --format='%H%x09%gs' refs/agent/prune` before any removal. The anchor stays
+fixed; recovery uses the recorded tip, never the journal ref itself.
 
 For a worktree-backed row, confirm the ref still resolves to its approved SHA before touching
 the filesystem. Directory removal is irreversible and the ref check is not, so run the cheap
@@ -250,7 +250,7 @@ presentation:
     git update-ref -d refs/heads/$name $approvedSha
 
 The check and the delete are not atomic, so a worktree appearing between them still loses its
-branch. Prefer the expected SHA: the graveyard recovers that branch, but not commits pushed
+branch. Prefer the expected SHA: the journal recovers that branch, but not commits pushed
 after presentation.
 
 For a remote row, lease and delete the remote's `refs/heads/<name>`, not the
@@ -263,12 +263,15 @@ with `git fetch <remote> --prune` and report how many refs remain.
 
 ## Recovery
 
-The graveyard reflog retains each deleted tip for `gc.reflogExpireUnreachable`, 30 days by
-default and not guaranteed. Recover one with `git branch <name> <sha>`, reading the SHA and
-its original refname from `git reflog show refs/prune/graveyard`. The ref sits outside
-`refs/heads`, so it never appears in `git branch`.
+Follow [Agent recovery journals](references/recovery-journals.md). Read the saved full SHA and
+original refname with `git reflog show refs/agent/prune`, then recover with
+`git branch <name> <saved-sha>`. The journal ref itself points at the empty anchor, not a deleted tip.
+Normal retention is 90 days, including the latest entry; explicit expiry, configuration changes,
+or repository loss can shorten that window. Give this warning before deletion approval.
 
-For unmerged work the user wants to keep longer, offer a bundle or a tag.
+Migrate legacy graveyard records and verified agent safety refs following
+[Agent recovery journals](references/recovery-journals.md#migrate-existing-recovery-data).
+For work the user wants to keep longer, offer a bundle or retained ref.
 
 ## Error handling
 

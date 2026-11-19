@@ -24,13 +24,13 @@ Before running any git command, check this table and follow every matching row. 
 | `git add .` or `git add -A`          | `git add <specific-files>`                               |
 | Push or open a PR | Follow [Before PR publication](#before-pr-publication) |
 | `git push --force` | Require remote-rewrite approval; follow [Force pushes](#force-pushes) |
-| `git reset --hard`                   | Prefer `--soft`; a safety branch alone cannot protect uncommitted work |
+| `git reset --hard`                   | Prefer `--soft`; recovery journals cannot protect uncommitted work |
 | `git checkout --theirs` / `--ours`   | Edit conflict markers manually                           |
 | `git checkout -- <file>`             | Prefer `git restore`; both discard uncommitted changes   |
 | `git rebase --skip`                  | Verify the change is already retained or intentionally excluded; preserve the original tip |
-| `git branch -D`                      | Verify another named ref retains the tip and no worktree uses the branch; otherwise ask |
+| `git branch -D`                      | Record and verify the tip in the recovery journal and confirm no worktree uses the branch; otherwise ask |
 | `git clean -f`                       | Back up affected untracked/ignored files or get explicit discard approval |
-| `git stash drop` / `git stash clear` | Retain every affected stash object with backup refs or get explicit discard approval |
+| `git stash drop` / `git stash clear` | Record and verify every affected stash commit in the recovery journal or get explicit discard approval |
 | `git rebase` or autosquash | Confirm the task calls for it, preserve the tip, and follow the relevant checklist |
 | HEAD is detached (no branch)         | Create a branch before committing: `git switch -c <name>`|
 | Rebase/merge already in progress     | Resolve or abort before doing anything else              |
@@ -75,7 +75,7 @@ Preserve ordinary commits and their boundaries. Autosquash explicit `fixup!`, `s
 into their targets. A request to push PR updates or open a PR includes this preparation without another permission
 prompt. A private checkpoint or backup push can retain those markers.
 
-When folding marked commits, create a safety branch and follow the [Autosquash checklist](#autosquash-checklist),
+When folding marked commits, record the original tip and follow the [Autosquash checklist](#autosquash-checklist),
 then recheck the history and verify tree identity. Ask if a fixup target or the PR base is unclear.
 Stop before publishing if cleanup or verification fails. Confirm the remote branch matches the checked commits
 before creating a PR.
@@ -112,20 +112,22 @@ conflicts.
 
 ## History changes and destructive operations
 
-Confirm the task calls for the operation. For local history changes, create a uniquely named safety branch and
-verify it retains the original full SHA. Recoverable local steps need no separate permission.
+Confirm the task calls for the operation. Before local history changes, read and follow
+[Agent recovery journals](references/recovery-journals.md). Record the original full SHA and a hint in
+`refs/agent/rewrites`, verify the entry, and keep the saved SHA for comparisons and recovery.
+Recoverable local steps need no separate permission.
 
-Inspect staged, unstaged, and untracked work before reset, restore, clean, or recovery. A safety branch protects
-committed history. Preserve affected uncommitted work separately and verify the backup, or get explicit discard
+Inspect staged, unstaged, and untracked work before reset, restore, clean, or recovery. The journal protects
+committed history only. Preserve affected uncommitted work separately and verify the backup, or get explicit discard
 approval. Apply the same protection to stash deletion, branch deletion, and history filtering.
 
 Pushes, remote deletion, and PR creation, edits, or merges need authorization covering the operation and
 destination. Use existing approval when it covers the action. Obtain approval for a remote-history rewrite
 before force-pushing; follow [Force pushes](#force-pushes).
 
-After a rebase, compare against the safety ref and run applicable checks. History-only cleanup must preserve
+After a rebase, compare against the saved SHA and run applicable checks. History-only cleanup must preserve
 the exact tree. For a changed base, inspect the replayed changes and conflict resolutions, then build and test.
-Retain safety refs until the user authorizes cleanup.
+Journal entries expire under the configured retention policy; do not create permanent safety branches for them.
 
 ---
 
@@ -167,10 +169,11 @@ resolution strategy per file before starting.
 
 1. Verify branch: `git branch --show-current`
 2. Verify clean: `git status --porcelain` (must be empty)
-3. Safety branch: `git branch temp/pre-rebase-<branch>` (use a unique suffix if the name exists); verify its full SHA
-4. Note SHA: `git rev-parse --short HEAD`
+3. Follow [Agent recovery journals](references/recovery-journals.md): record the original full tip in
+   `refs/agent/rewrites` with the branch, operation, and user hint; verify the entry
+4. Keep that full tip as `$savedTip`; do not use the journal's anchor as the pre-rebase tip
 5. For non-trivial rebases, predict conflicts (see [Conflict prediction](#conflict-prediction))
-6. Start with `git rebase --no-update-refs --no-autostash ...` to preserve safety refs and other branches
+6. Start with `git rebase --no-update-refs --no-autostash ...` to avoid moving other branches or hiding work
 
 **Per-commit conflicts:** Follow the [Conflicts](#conflicts) section above. Additionally:
 
@@ -179,14 +182,14 @@ resolution strategy per file before starting.
 
 **Post-rebase:**
 
-1. `git diff --stat temp/pre-rebase-<branch>` - unexpected changes mean something went wrong
+1. `git diff --stat "$savedTip"` - investigate unexpected changes
 2. For reorder-only rebases (autosquash): verify tree identity.
-   `git rev-parse "temp/pre-rebase-<branch>^{tree}"` must equal `git rev-parse "HEAD^{tree}"`.
+   `git rev-parse "$savedTip^{tree}"` must equal `git rev-parse "HEAD^{tree}"`.
    A mismatch means the rebase changed file content; investigate before proceeding.
 3. Build and test
 4. If broken: check for new uncommitted work and follow
    [History changes and destructive operations](#history-changes-and-destructive-operations) before resetting
-5. Don't delete safety branch until user confirms
+5. Keep the saved full SHA in the result summary so recovery does not depend on a changing reflog index
 
 ### Staged rebasing checklist
 
@@ -209,11 +212,10 @@ checkpointing and smaller per-stage context.
 3. Enable [rerere](#rerere-cache) if appropriate, and plan to inspect `git rerere diff` at each
    stage before continuing - staging can amplify a bad cached resolution across multiple stages.
 
-**Per stage:** Follow the [Rebase checklist](#rebase-checklist), substituting
-`temp/pre-rebase-<branch>-stage-N` for every reference to `temp/pre-rebase-<branch>`. After the
-stage succeeds, advance to the next stage and repeat until done.
+**Per stage:** Follow the [Rebase checklist](#rebase-checklist), giving each journal record a stage number
+and retaining its full saved SHA. After the stage succeeds, advance to the next stage and repeat until done.
 
-**Wrap-up:** Don't delete stage safety branches until the user confirms the full sequence is good.
+**Wrap-up:** Verify the full sequence against its original saved tip and report the recovery IDs.
 
 ### Autosquash checklist
 
@@ -249,7 +251,7 @@ If it depends on a later commit, abort and fix the targeting or split the fixup.
 After autosquash completes, the tree hash must match the pre-rebase state (same content, different history):
 
 ```
-git rev-parse "temp/pre-rebase-<branch>^{tree}"
+git rev-parse "$savedTip^{tree}"
 git rev-parse "HEAD^{tree}"
 ```
 
@@ -258,7 +260,8 @@ Investigate any mismatch before proceeding.
 ### Force pushes
 
 Before an authorized remote-history rewrite, fetch and inspect the destination tip. Account for remote-only
-commits and preserve the reviewed tip with a safety ref. Use
+commits and record the reviewed full tip in `refs/agent/rewrites` under
+[Agent recovery journals](references/recovery-journals.md). Use
 `git push --force-with-lease=<ref>:<reviewed-sha>`, binding the lease to the SHA reviewed for cleanup.
 
 If the remote advances, stop and reconcile the new work. Get approval for changes beyond the authorized scope.
@@ -279,8 +282,10 @@ rerere caches conflict resolutions for replay. A bad resolution gets silently re
 Check for new uncommitted work and follow
 [History changes and destructive operations](#history-changes-and-destructive-operations) before resetting.
 
-- **Safety branch:** inspect the saved tip, then reset to it; prefer `--soft` when it meets the recovery goal.
-- **reflog:** `git reflog` can help find an earlier tip if a safety ref is missing. Create a named ref before recovery.
+- **Recovery journal:** use `git reflog show refs/agent/rewrites` to find the saved full SHA and hint. Follow
+  [Agent recovery journals](references/recovery-journals.md); the journal ref itself points to an empty anchor.
+- **Other reflogs:** `git reflog` can help find an earlier tip if a journal record is missing. Record and verify
+  the selected tip before recovery.
 - **Bad amend:** `git reset --soft <saved-tip>` restores the original commit while keeping amend changes staged.
 - Always explain to the user: what went wrong, what you're restoring to, what they should verify.
 
@@ -316,10 +321,11 @@ once it checks out. Hooks still run and can hang too, but a silent stall is usua
 Without diff3/zdiff3, conflict markers only show two sides. The base version is critical for understanding what each side
 changed. Set with `git config --global merge.conflictstyle zdiff3`.
 
-**git >= 2.38** (required for [Conflict prediction](#conflict-prediction)):
+**git >= 2.52** (required for [Agent recovery journals](references/recovery-journals.md)):
 
-`git merge-tree --write-tree` was added in Git 2.38 (October 2022). Earlier versions can't predict
-conflicts without touching the working tree. Check with `git --version`.
+Git 2.52 fixes `git reflog write` to honor configured `user.name` and `user.email`.
+It also supports `git merge-tree --write-tree` for [Conflict prediction](#conflict-prediction).
+Check with `git --version`.
 
 **rerere.enabled = true** (optional):
 

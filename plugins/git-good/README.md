@@ -10,7 +10,10 @@ One rule: **git history belongs to the user.** The skill enforces this through:
 - **Commits:** visible review fixups, specific file staging, convention matching
 - **PR publication:** fold explicitly marked fixups before opening or updating a PR while preserving ordinary commits
 - **Conflicts:** three-way reads, surgical edits, no whole-file replacement
-- **Work protection:** safety refs for history changes, backups for uncommitted work, authorization for publication
+- **Work protection:** labelled, 90-day recovery records for history changes, backups for uncommitted work, authorization for publication
+
+History recovery uses [`refs/agent/rewrites`](skills/git-good/references/recovery-journals.md), anchored at an empty root
+commit. It creates no permanent per-operation branches. The journal survives linked-worktree removal.
 
 Reference sections cover rebase checklists, conflict resolution maps, rerere cache management, and recovery procedures.
 
@@ -20,6 +23,8 @@ No style opinions. No branch naming, commit message formats, PR templates, or me
 the user's existing conventions and follows them.
 
 ## Prerequisites
+
+Git 2.52+ (`git reflog write` honors configured `user.name` and `user.email`).
 
 The skill checks for `merge.conflictstyle = diff3` or `zdiff3` on the first git operation (required for three-way conflict markers).
 
