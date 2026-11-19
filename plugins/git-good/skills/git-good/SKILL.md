@@ -3,40 +3,35 @@ name: git-good
 description: >
   Safety guardrails for git operations. Invoke before ANY session involving
   git commits, pushes, rebases, merges, conflict resolution, branch operations,
-  or history rewriting. Prevents autonomous amends, force-push without asking,
-  whole-file conflict resolution, and unvalidated rebases. No style opinions -
-  follows the user's conventions.
+  or history rewriting, and before opening or updating a PR. Keeps review fixes
+  visible, folds explicit fixups before PR publication, and protects work during
+  history changes. Follows the user's conventions.
 ---
 
 # git-good
 
-**Git history belongs to the user. Never rewrite, delete, or force-push without explicit approval.**
+**Git history belongs to the user. Preserve work and keep changes easy to review.**
 
-When in doubt, create a new commit. New commits are always reversible.
-
-**Never argue that correctness doesn't matter because of workflow.** Squash-merge, rebase, CI - none of these excuse
-sloppy history. If you know the right thing to do, do it. Don't push the decision to the user.
+When in doubt, create a new commit.
 
 ## Gate
 
-Before running any git command, check this table. If it matches a row, follow the instruction. If no match, proceed.
+Before running any git command, check this table and follow every matching row. If no row matches, proceed.
 
 | If you're about to...                | Do this instead                                          |
 |--------------------------------------|----------------------------------------------------------|
-| `git commit --amend`                 | `git commit --fixup=<sha>`                               |
+| Incremental corrections or amend | Follow [Review corrections](#review-corrections) |
 | `git add .` or `git add -A`          | `git add <specific-files>`                               |
-| `git push --force`                   | Ask user, then `git push --force-with-lease`             |
-| `git reset --hard`                   | Prefer `git reset --soft`, ask user before either        |
+| Push or open a PR | Follow [Before PR publication](#before-pr-publication) |
+| `git push --force` | Require remote-rewrite approval; follow [Force pushes](#force-pushes) |
+| `git reset --hard`                   | Prefer `--soft`; a safety branch alone cannot protect uncommitted work |
 | `git checkout --theirs` / `--ours`   | Edit conflict markers manually                           |
 | `git checkout -- <file>`             | Prefer `git restore`; both discard uncommitted changes   |
-| `git rebase`                         | Create safety branch first, ask user                     |
-| `git rebase --skip`                  | Ask user - this drops a commit's changes entirely        |
-| `git branch -D`                      | Ask user                                                 |
-| `git clean -f`                       | Ask user                                                 |
-| `git stash drop` / `git stash clear` | Ask user - permanently discards stashed work             |
-| Amend at a rebase `edit` stop        | `git commit --fixup=<sha>`, then `git rebase --continue` |
-| Create a fixup then autosquash it    | Stop. Let the user review the fixup commits first        |
-| `git rebase -i --autosquash`         | Audit fixup targets first (see [Autosquash checklist](#autosquash-checklist)) |
+| `git rebase --skip`                  | Verify the change is already retained or intentionally excluded; preserve the original tip |
+| `git branch -D`                      | Verify another named ref retains the tip and no worktree uses the branch; otherwise ask |
+| `git clean -f`                       | Back up affected untracked/ignored files or get explicit discard approval |
+| `git stash drop` / `git stash clear` | Retain every affected stash object with backup refs or get explicit discard approval |
+| `git rebase` or autosquash | Confirm the task calls for it, preserve the tip, and follow the relevant checklist |
 | HEAD is detached (no branch)         | Create a branch before committing: `git switch -c <name>`|
 | Rebase/merge already in progress     | Resolve or abort before doing anything else              |
 | Running git with no TTY              | Neutralize editors: `-c core.editor=true -c sequence.editor=true` (see [Non-interactive execution](#non-interactive-execution-agent-shells)) |
@@ -46,25 +41,13 @@ set `git config --global merge.conflictstyle zdiff3` for three-way conflict mark
 
 ## Commits
 
-### fixup, not amend
+### Review corrections
 
-Never `git commit --amend`. Always `git commit --fixup=<sha>`.
+Use `git commit --fixup=<sha>` for incremental corrections, including review feedback. Keep fixups separate
+during development and review until the user requests cleanup or PR publication. Use `git commit --amend`
+when the user requests amending.
 
-Amend rewrites in-place - the user can't review what changed. Fixup creates a separate commit the user can inspect
-before squashing with `git rebase -i --autosquash`.
-
-This rule applies in every context:
-
-- **Regular commits:** `--fixup=<sha>`, not `--amend`
-- **Review feedback:** fixes go in a `--fixup` commit against the reviewed SHA
-- **Rebase edit stops:** git says "You can amend the commit now" - ignore it. Stage changes,
-  `git commit --fixup=<sha>`, `git rebase --continue`
-- **Never fixup + autosquash in sequence.** That's amend with extra steps. Let the user review first.
-
-**Target the commit that introduced the code you're fixing.** Use `git log -S` or `git blame` to find it. Don't target
-the most recent commit out of convenience. Before autosquashing, audit fixup targets (see [Autosquash checklist](#autosquash-checklist)).
-
-The only exception: the user explicitly says "amend."
+Target fixups at the change they correct. Use `git log -S` or `git blame` when the target is unclear.
 
 ### Stage specific files
 
@@ -73,13 +56,29 @@ Never `git add .` or `git add -A`. Stage by path. Review with `git diff --staged
 ### Verify your branch
 
 Before committing, check `git branch --show-current`. If it returns empty, you're in detached HEAD - create a branch
-with `git switch -c <name>`. If it returns `main` or another protected branch, ask the user whether you should be
-working on a feature branch instead.
+with `git switch -c <name>`. If it returns `main` or another protected branch, use a feature branch unless the user
+explicitly directed work there. Follow the local worktree workflow when creating branches.
 
 ### Follow conventions
 
 Check `git log --oneline -10` and match the user's commit message style. Check `git branch --list` and match their
-branch naming. Do not impose any scheme.
+branch naming. Write clear commit messages. Existing WIP or checkpoint commits do not block saving progress
+or an authorized private backup push.
+
+### Before PR publication
+
+Before pushing, check whether the destination branch has an open PR, including drafts. Pause if PR status
+cannot be verified. When opening a PR or pushing to an existing one, inspect the outgoing commits and full PR
+range against its actual base.
+
+Preserve ordinary commits and their boundaries. Autosquash explicit `fixup!`, `squash!`, and `amend!` commits
+into their targets. A request to push PR updates or open a PR includes this preparation without another permission
+prompt. A private checkpoint or backup push can retain those markers.
+
+When folding marked commits, create a safety branch and follow the [Autosquash checklist](#autosquash-checklist),
+then recheck the history and verify tree identity. Ask if a fixup target or the PR base is unclear.
+Stop before publishing if cleanup or verification fails. Confirm the remote branch matches the checked commits
+before creating a PR.
 
 ## Conflicts
 
@@ -104,36 +103,29 @@ conflict semantically?
 - Modify only lines inside the conflict region
 - Remove ALL conflict markers (`<<<<<<<`, `|||||||`, `=======`, `>>>>>>>`)
 - Never replace an entire file with one side
-- Verify with `git diff -- <file>` - if one side is entirely deleted, you picked a side instead of merging
+- Verify with `git diff -- <file>` and investigate any resolution that deletes one side's changes entirely
 
 ### When to stop
 
 If you can't confidently combine both sides, describe the conflict to the user and ask. Never guess on semantic
 conflicts.
 
-## Destructive Ops
+## History changes and destructive operations
 
-These commands destroy work or rewrite history. Never run without explicit user approval:
+Confirm the task calls for the operation. For local history changes, create a uniquely named safety branch and
+verify it retains the original full SHA. Recoverable local steps need no separate permission.
 
-| Command                                   | Risk                                 |
-|-------------------------------------------|--------------------------------------|
-| `git push --force` / `--force-with-lease` | Rewrites remote history              |
-| `git reset --hard`                        | Discards uncommitted work            |
-| `git checkout .` / `git restore .`        | Discards all unstaged changes        |
-| `git checkout -- <file>`                  | Discards uncommitted changes to file |
-| `git clean -f` / `-fd`                    | Deletes untracked files permanently  |
-| `git branch -D`                           | Force-deletes a branch               |
-| `git stash drop` / `git stash clear`      | Permanently discards stashed work    |
-| `git rebase` / `git rebase -i`            | Rewrites commit history              |
-| `git rebase --skip`                       | Drops a commit's changes entirely    |
-| `git filter-branch` / `git filter-repo`   | Rewrites entire repository history   |
+Inspect staged, unstaged, and untracked work before reset, restore, clean, or recovery. A safety branch protects
+committed history. Preserve affected uncommitted work separately and verify the backup, or get explicit discard
+approval. Apply the same protection to stash deletion, branch deletion, and history filtering.
 
-When approved, follow these protocols:
+Pushes, remote deletion, and PR creation, edits, or merges need authorization covering the operation and
+destination. Use existing approval when it covers the action. Obtain approval for a remote-history rewrite
+before force-pushing; follow [Force pushes](#force-pushes).
 
-- **Force push:** `--force-with-lease`, never `--force`
-- **Reset:** prefer `--soft` over `--hard`
-- **Rebase:** create `temp/pre-rebase-<branch>` first, verify clean working tree
-- **After rebase:** `git diff --stat temp/pre-rebase-<branch>` to verify, then build and test
+After a rebase, compare against the safety ref and run applicable checks. History-only cleanup must preserve
+the exact tree. For a changed base, inspect the replayed changes and conflict resolutions, then build and test.
+Retain safety refs until the user authorizes cleanup.
 
 ---
 
@@ -175,9 +167,10 @@ resolution strategy per file before starting.
 
 1. Verify branch: `git branch --show-current`
 2. Verify clean: `git status --porcelain` (must be empty)
-3. Safety branch: `git branch temp/pre-rebase-<branch>`
+3. Safety branch: `git branch temp/pre-rebase-<branch>` (use a unique suffix if the name exists); verify its full SHA
 4. Note SHA: `git rev-parse --short HEAD`
 5. For non-trivial rebases, predict conflicts (see [Conflict prediction](#conflict-prediction))
+6. Start with `git rebase --no-update-refs --no-autostash ...` to preserve safety refs and other branches
 
 **Per-commit conflicts:** Follow the [Conflicts](#conflicts) section above. Additionally:
 
@@ -189,9 +182,10 @@ resolution strategy per file before starting.
 1. `git diff --stat temp/pre-rebase-<branch>` - unexpected changes mean something went wrong
 2. For reorder-only rebases (autosquash): verify tree identity.
    `git rev-parse "temp/pre-rebase-<branch>^{tree}"` must equal `git rev-parse "HEAD^{tree}"`.
-   Same content, different history. If they differ, the rebase changed file content - something leaked.
+   A mismatch means the rebase changed file content; investigate before proceeding.
 3. Build and test
-4. If broken: `git reset --hard temp/pre-rebase-<branch>`
+4. If broken: check for new uncommitted work and follow
+   [History changes and destructive operations](#history-changes-and-destructive-operations) before resetting
 5. Don't delete safety branch until user confirms
 
 ### Staged rebasing checklist
@@ -223,33 +217,32 @@ stage succeeds, advance to the next stage and repeat until done.
 
 ### Autosquash checklist
 
-Before running `git rebase -i --autosquash`, audit the fixup commits. During a review session, fixups accumulate
-and may incorrectly target commits by concept ("this is about feature X") rather than by file ("this file was introduced
-in commit Y"). Autosquash reorders fixups to follow their target, so a mistargetted fixup tries to modify files that
-don't exist yet.
+Autosquash moves each marked commit beside its target. Check targets and dependencies before replaying.
 
 #### 1. Audit fixup targets
 
-For each `fixup!` commit, check that every file it modifies exists in the target commit's tree:
+For each fixup, inspect its patch, the target commit, and the intervening history:
 
 ```
-git show --stat <target-sha>
+git show <fixup-sha>
+git show <target-sha>
+git ls-tree -r --name-only <target-sha>
 ```
 
-If the fixup modifies files not listed, it's mistargetted.
+Verify the patch belongs with that change and can apply immediately after its target. Check the target's tree
+and intervening dependencies. Files can predate the target or be introduced by the fixup.
 
-#### 2. Fix mistargetted fixups
+#### 2. Resolve targeting problems
 
-- **Wrong target:** the fixup modifies files that all belong to a different commit. Retarget by creating a new fixup
-  against the correct SHA, cherry-pick the changes, and drop the old fixup.
-- **Mixed target:** the fixup modifies files from multiple original commits. Split it: stage files per-target and create
-  separate fixup commits for each.
+If a fixup cannot apply at its declared target, identify the dependency. Retarget or split it when the correct
+targets are clear from the requested change. Ask when they are unclear. Preserve the original tip and all changes.
 
 #### 3. Verify the todo list
 
-Run `git rebase -i --autosquash` and review the generated todo before proceeding. Running with no TTY, dump the todo for review instead of opening an editor (see [Non-interactive execution](#non-interactive-execution-agent-shells)). Each fixup should appear directly
-after the commit that introduced the files it modifies. If a fixup is ordered after a commit that doesn't contain its
-files, abort and fix the targeting.
+Review the generated `git rebase -i --autosquash` todo before proceeding. With no TTY, dump it for review
+instead of opening an editor (see [Non-interactive execution](#non-interactive-execution-agent-shells)).
+Each fixup should follow its intended target, before later commits that depend on the corrected change.
+If it depends on a later commit, abort and fix the targeting or split the fixup.
 
 #### 4. Run the rebase and verify tree identity
 
@@ -260,7 +253,16 @@ git rev-parse "temp/pre-rebase-<branch>^{tree}"
 git rev-parse "HEAD^{tree}"
 ```
 
-If they differ, something leaked during conflict resolution.
+Investigate any mismatch before proceeding.
+
+### Force pushes
+
+Before an authorized remote-history rewrite, fetch and inspect the destination tip. Account for remote-only
+commits and preserve the reviewed tip with a safety ref. Use
+`git push --force-with-lease=<ref>:<reviewed-sha>`, binding the lease to the SHA reviewed for cleanup.
+
+If the remote advances, stop and reconcile the new work. Get approval for changes beyond the authorized scope.
+Keep the reviewed SHA as the lease expectation until that review is complete. Never use `--force`.
 
 ### rerere cache
 
@@ -268,15 +270,18 @@ rerere caches conflict resolutions for replay. A bad resolution gets silently re
 
 - After every conflict resolution: `git rerere diff` (inspect the resolution rerere will record)
 - Bad resolution for a specific file: `git rerere forget <path>` (requires active conflicts)
-- Nuke the entire cache: `rm -rf .git/rr-cache/*`
+- Before clearing the entire cache, back it up or get explicit discard approval
 - When retrying a failed rebase with suspected bad cache: start the rebase, let rerere auto-apply, then
   `git rerere forget <file>` on bad auto-resolutions and re-resolve manually
 
 ### Recovery
 
-- **reflog:** `git reflog` shows every HEAD position. Find the entry before the mistake, `git reset --hard <sha>`.
-- **Safety branch:** `git reset --hard temp/pre-rebase-<branch>`
-- **Bad amend:** `git reset --soft HEAD@{1}` (restores original commit, amend changes stay staged)
+Check for new uncommitted work and follow
+[History changes and destructive operations](#history-changes-and-destructive-operations) before resetting.
+
+- **Safety branch:** inspect the saved tip, then reset to it; prefer `--soft` when it meets the recovery goal.
+- **reflog:** `git reflog` can help find an earlier tip if a safety ref is missing. Create a named ref before recovery.
+- **Bad amend:** `git reset --soft <saved-tip>` restores the original commit while keeping amend changes staged.
 - Always explain to the user: what went wrong, what you're restoring to, what they should verify.
 
 ### Non-interactive execution (agent shells)
@@ -292,16 +297,16 @@ what it pre-filled: the original message on a plain-pick `--continue`, the flag-
 
 ```
 git -c core.editor=true -c sequence.editor=true rebase --continue
-git -c core.editor=true -c sequence.editor=true rebase -i --autosquash <base>
+git -c core.editor=true -c sequence.editor=true rebase -i --autosquash --no-update-refs --no-autostash <base>
 ```
 
 A `GIT_EDITOR` or `GIT_SEQUENCE_EDITOR` exported in the environment overrides these, and that's intended: git-good
 supplies a default for the TTY-less case, it doesn't override an editor the harness set on purpose.
 
-To author a message rather than keep git's, pass it explicitly: `git commit -m` for a standalone commit, `--fixup` at
-a rebase `edit` stop (git-good's rule regardless), or a scripted editor writing to the file git hands it (`$1`) for a
-`reword`. To inspect what git would open rather than accept it - the `rebase -i` todo, say - point the editor at a
-script that prints the file git hands it (`$1`) and exits non-zero, which aborts cleanly for review; rerun with `true`
+To author a message rather than keep git's, pass it explicitly: `git commit -m` for a standalone commit,
+`git commit --amend -m` for a requested amend after preserving the original tip, or a scripted editor writing to
+the file git hands it (`$1`) for a `reword`. To inspect a proposed message or todo, point the editor at a script
+that prints the file git hands it (`$1`) and exits non-zero, which aborts cleanly for review; rerun with `true`
 once it checks out. Hooks still run and can hang too, but a silent stall is usually the editor.
 
 ### Prerequisites

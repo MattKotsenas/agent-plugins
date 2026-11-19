@@ -1,7 +1,7 @@
 {
   "name": "git-good",
   "version": "1.0.0",
-  "description": "Safety guardrails for git operations. Invoke before ANY session involving git commits, pushes, rebases, merges, conflict resolution, branch operations, or history rewriting. Prevents autonomous amends, force-push without asking, whole-file conflict resolution, and unvalidated rebases.",
+  "description": "Safety guardrails for git operations and PR publication. Keeps review fixes visible, folds explicit fixups before PR publication, and protects work during history changes.",
   "author": {
     "name": "Matt Kotsenas",
     "url": "https://github.com/MattKotsenas"

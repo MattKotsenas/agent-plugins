@@ -49,7 +49,7 @@
     {
       "name": "git-good",
       "source": "git-good",
-      "description": "Safety guardrails for git operations - fixup-not-amend, surgical conflict resolution, rebase checklists, and destructive command protection.",
+      "description": "Git safety guardrails - reviewable commits, pre-push fixup checks, surgical conflict resolution, and work protection.",
       "version": "1.0.0",
       "skills": [
         "./skills/git-good"

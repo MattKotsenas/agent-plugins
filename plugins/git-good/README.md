@@ -7,9 +7,10 @@ Safety guardrails for git operations in AI-assisted development.
 One rule: **git history belongs to the user.** The skill enforces this through:
 
 - **A decision gate** checked before every git command - a table mapping dangerous commands to safe alternatives
-- **Commits:** fixup-not-amend, specific file staging, convention matching
+- **Commits:** visible review fixups, specific file staging, convention matching
+- **PR publication:** fold explicitly marked fixups before opening or updating a PR while preserving ordinary commits
 - **Conflicts:** three-way reads, surgical edits, no whole-file replacement
-- **Destructive ops:** never force-push, reset, rebase, or delete without asking
+- **Work protection:** safety refs for history changes, backups for uncommitted work, authorization for publication
 
 Reference sections cover rebase checklists, conflict resolution maps, rerere cache management, and recovery procedures.
 

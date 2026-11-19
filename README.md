@@ -19,7 +19,7 @@ Add the marketplace, then install the plugin:
 | Plugin | Description |
 |--------|-------------|
 | [**Delve**](plugins/delve/) | Interactive diff review - walk through changes one chunk at a time and capture feedback as TODOs. |
-| [**git-good**](plugins/git-good/) | Git safety guardrails - fixup-not-amend, surgical conflict resolution, rebase checklists, and destructive command protection. |
+| [**git-good**](plugins/git-good/) | Git safety guardrails - reviewable commits, pre-push fixup checks, surgical conflict resolution, and work protection. |
 | [**Prune**](plugins/prune/) | Interactive branch cleanup - catalog, verify, and delete stale branches with squash-merge awareness. |
 | ~~[**Vigil**](plugins/vigil/)~~ | **Removed** — superseded by Copilot CLI's built-in `keepAlive: "busy"` setting in `~/.copilot/settings.json` ([docs](https://docs.github.com/copilot/how-tos/copilot-cli)). If previously installed, run `/plugin uninstall vigil@agent-plugins`. |
 | [**yes-milord**](plugins/yes-milord/) | Warcraft II Peasant sound notifications - hear "Yes, milord" on prompt submit, "Work complete" when done. |
