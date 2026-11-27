@@ -1,7 +1,7 @@
 # tuicr
 
 Drive [tuicr](https://github.com/agavra/tuicr), the terminal code-review TUI, from a coding agent.
-The [skill](skills/tuicr/SKILL.md) includes Windows psmux launch recipes for Bash and PowerShell.
+The [skill](skills/tuicr/SKILL.md) includes a Bash launcher for Rex and psmux/tmux, with PowerShell recipes for Windows.
 
 ## What it does
 
@@ -20,7 +20,8 @@ It does not drive the TUI for the user, submit reviews on their behalf, or repla
 ## Prerequisites
 
 `tuicr` on PATH (`cargo install tuicr`). The review-reading loop works with or without a multiplexer; the
-split-pane launch path assumes psmux (or tmux).
+split-pane launch requires the agent's inherited anchor: `REX_BLOCK` in Rex or `TMUX_PANE` in psmux/tmux.
+The Bash launcher uses `jq` for Rex.
 
 ## Installation
 

@@ -24,28 +24,46 @@ Required independent reviews remain separate from this human review.
 
    Use the actual base or requested subset; a clean worktree needs a committed target. Prepare specialized
    comparisons separately from launching the review.
-2. Open a side-by-side sibling pane in the agent's **same window**. Target the inherited `TMUX_PANE`, never the
-   active pane or a guessed ID. Never create a window, terminal, or session unless asked. If the ID is missing or
-   splitting fails, stop and ask. Open each target in a sibling pane; the user manages readability with zoom.
-   Do not rearrange or close panes to make room.
-3. Run tuicr directly as the detached pane command. These examples use psmux's `tmux` executable on Windows;
-   use your multiplexer and the tool's actual shell. Substitute the chosen target flags for `-w`, quoting paths
-   containing spaces inside the pane command too.
-
-   Bash:
+2. Open a side-by-side sibling pane in the agent's **same window**. Use the inherited `REX_BLOCK` for Rex or
+   `TMUX_PANE` for psmux/tmux. If neither anchor is set or both are set, ask before splitting. Never target a
+   guessed ID or the active pane. If the split fails, stop and ask. Do not rearrange or close panes or create
+   a new window, terminal, or session unless asked.
+3. With Bash, run [scripts/open-review.sh](scripts/open-review.sh) using its absolute path next to this
+   skill. Pass the review working directory, then any arguments from `tuicr --help`. The launcher
+   forwards them unchanged. Pass only the directory to open tuicr's picker. To review a subset of
+   uncommitted changes and skip the startup update check:
 
    ```bash
-   pane=$(tmux split-window -t "$TMUX_PANE" -h -d -P -F '#{pane_id}' -l 65% -c 'C:/work/widget' 'tuicr --no-update-check -w')
+   bash "<skill-directory>/scripts/open-review.sh" 'C:/work/widget' --no-update-check -w -p 'src/widget'
    ```
 
-   PowerShell:
+   In codemode, run this command through `tools.bash`. The launcher opens a 65% split to the right and
+   preserves focus. Check the exit status and keep the new pane or block ID from stdout. The Rex path
+   requires `jq`. Use the launcher's `--help` for its usage. On failure, stop and ask instead of retrying
+   the split.
+
+   If Bash or the Rex launcher's `jq` dependency is unavailable, use the matching PowerShell recipe
+   on Windows. Set the working directory and target arguments for the requested review.
+
+   **Rex, PowerShell on Windows:**
 
    ```powershell
-   $pane = tmux split-window -t $env:TMUX_PANE -h -d -P -F '#{pane_id}' -l 65% -c 'C:/work/widget' 'tuicr --no-update-check -w'
+   $tuicr = (Get-Command tuicr -CommandType Application -ErrorAction Stop).Source
+   $split = rex.com --autostart=false split -b $env:REX_BLOCK --split=right --ratio=65 --focus=false --cwd 'C:/work/widget' --shell=none --json -- $tuicr --no-update-check -w
    ```
 
-   Check the exit status and save the returned pane ID. The launch returns promptly while tuicr waits for the
-   human. Avoid shell wrappers; when PowerShell is necessary, use `pwsh -NoProfile`.
+   Check the exit status and parse the JSON with `ConvertFrom-Json`. Save the single `block_ids` entry
+   only if it starts with `block:` and differs from `REX_BLOCK`.
+
+   **psmux/tmux, PowerShell:**
+
+   ```powershell
+   $tuicr = (Get-Command tuicr -CommandType Application -ErrorAction Stop).Source
+   $pane = tmux split-window -t $env:TMUX_PANE -h -d -P -F '#{pane_id}' -l 65% -c 'C:/work/widget' -- $tuicr --no-update-check -w
+   ```
+
+   Check the exit status and save the returned pane ID only if it is a single `%<number>` and differs
+   from `TMUX_PANE`.
 4. Run `tuicr review list --repo <repo>` and match the requested target. For file/no-VCS reviews absent there,
    use `tuicr review list --all`. Retain the matching row's exact JSON `path` as the feedback handle for local,
    file, or PR reviews. `active` helps selection but does not establish the target; ask if ambiguous. An immediate
