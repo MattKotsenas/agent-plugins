@@ -221,6 +221,12 @@ and retaining its full saved SHA. After the stage succeeds, advance to the next 
 
 Autosquash moves each marked commit beside its target. Check targets and dependencies before replaying.
 
+**Get explicit user approval before running the rebase.** `git rebase -i --autosquash` rewrites history, which the
+gate table lists as "Stop. Let the user review the fixup commits first" and the destructive-operations list above
+forbids running "without explicit user approval." This checklist audits the fixups so the user has something to
+review; it does not authorize an unprompted squash. Do the audit (steps 1-3), surface the result, and run the rebase
+(step 4) only after the user approves.
+
 #### 1. Audit fixup targets
 
 For each fixup, inspect its patch, the target commit, and the intervening history:
@@ -246,9 +252,11 @@ instead of opening an editor (see [Non-interactive execution](#non-interactive-e
 Each fixup should follow its intended target, before later commits that depend on the corrected change.
 If it depends on a later commit, abort and fix the targeting or split the fixup.
 
-#### 4. Run the rebase and verify tree identity
+#### 4. Run the rebase (only after user approval) and verify tree identity
 
-After autosquash completes, the tree hash must match the pre-rebase state (same content, different history):
+Only once the user has approved the squash (see the gate at the top of this checklist) run
+`git rebase -i --autosquash`. After autosquash completes, the tree hash must match the pre-rebase state
+(same content, different history):
 
 ```
 git rev-parse "$savedTip^{tree}"
